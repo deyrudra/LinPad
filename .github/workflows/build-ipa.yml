@@ -24,7 +24,7 @@ permissions:
 jobs:
   ipa:
     name: Build IPA
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
 
     steps:
@@ -32,17 +32,15 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Pick an older Xcode (swift-perception 2.0.12 fails on the newest)
+      - name: List Xcodes (swift-perception 2.0.12 does not compile under Xcode 26)
         run: |
           echo "--- Xcodes available on this runner ---"
-          ls -d /Applications/Xcode*.app
           for x in /Applications/Xcode*.app; do
             printf "%s -> " "$x"
             "$x/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | head -1 || echo "(unreadable)"
           done
-          OLDEST=$(ls -d /Applications/Xcode*.app | sort -V | head -1)
-          echo "Selecting: $OLDEST"
-          sudo xcode-select -s "$OLDEST/Contents/Developer"
+          echo "--- selected ---"
+          xcode-select -p
 
       - name: Show toolchain
         run: |
