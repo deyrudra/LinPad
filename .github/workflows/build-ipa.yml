@@ -49,7 +49,26 @@ jobs:
 
       # publish.sh puts these on PATH, so the JIT build expects them.
       - name: Install build tools
-        run: brew install llvm lld meson ninja libarchive
+        run: brew install llvm lld meson ninja libarchive pkg-config
+
+      # publish.sh assumes these prefixes already exist on the maintainer's machine.
+      # A fresh runner has to build them: static libvirglrenderer.a (venus) + libMoltenVK.a.
+      # Downloads ~180 MB of MoltenVK once and clones virglrenderer at a pinned commit.
+      - name: Cache GPU third-party sources and prefixes
+        uses: actions/cache@v4
+        with:
+          path: |
+            gpu/downloads
+            gpu/third_party
+            gpu/prefix-ios
+          key: gpu-ios-${{ hashFiles('gpu/build-third-party.sh', 'gpu/patches/*') }}
+
+      - name: Build the GPU stack for iOS (virglrenderer + MoltenVK)
+        run: |
+          python3 -m pip install --user --break-system-packages mako || python3 -m pip install --user mako
+          gpu/build-third-party.sh ios
+          echo "--- produced ---"
+          ls -la gpu/prefix-ios/lib/pkgconfig/
 
       - name: Build (Release, native JIT, virtgpu)
         env:
