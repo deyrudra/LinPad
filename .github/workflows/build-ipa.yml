@@ -32,6 +32,18 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Pick an older Xcode (swift-perception 2.0.12 fails on the newest)
+        run: |
+          echo "--- Xcodes available on this runner ---"
+          ls -d /Applications/Xcode*.app
+          for x in /Applications/Xcode*.app; do
+            printf "%s -> " "$x"
+            "$x/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | head -1 || echo "(unreadable)"
+          done
+          OLDEST=$(ls -d /Applications/Xcode*.app | sort -V | head -1)
+          echo "Selecting: $OLDEST"
+          sudo xcode-select -s "$OLDEST/Contents/Developer"
+
       - name: Show toolchain
         run: |
           xcodebuild -version
