@@ -32,7 +32,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: List Xcodes (swift-perception 2.0.12 does not compile under Xcode 26)
+      - name: List Xcodes
         run: |
           echo "--- Xcodes available on this runner ---"
           for x in /Applications/Xcode*.app; do
@@ -58,11 +58,10 @@ jobs:
           export PATH="/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/llvm/bin:$PATH"
           BUILD_NUMBER=$(git rev-list --count HEAD)
           echo "Building $VERSION ($BUILD_NUMBER)"
-          xcodebuild -project iSH.xcodeproj -target iSH-ARM64 \
-            -configuration Release -sdk iphoneos \
-            -skipMacroValidation \
+          xcodebuild -skipMacroValidation -project iSH.xcodeproj -scheme iSH-ARM64 \
+            -configuration Release -destination generic/platform=iOS \
             SYMROOT="$PWD/build-ios-publish" \
-            IPHONEOS_DEPLOYMENT_TARGET=17.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             ISH_JIT_BUILD=enabled ISH_VIRTGPU=enabled \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
