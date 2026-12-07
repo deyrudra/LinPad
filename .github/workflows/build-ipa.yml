@@ -24,7 +24,7 @@ permissions:
 jobs:
   ipa:
     name: Build IPA
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
 
     steps:
@@ -61,7 +61,7 @@ jobs:
             gpu/downloads
             gpu/third_party
             gpu/prefix-ios
-          key: gpu-ios-${{ hashFiles('gpu/build-third-party.sh', 'gpu/patches/*') }}
+          key: gpu-ios-macos26-${{ hashFiles('gpu/build-third-party.sh', 'gpu/patches/*') }}
 
       - name: Build the GPU stack for iOS (virglrenderer + MoltenVK)
         run: |
