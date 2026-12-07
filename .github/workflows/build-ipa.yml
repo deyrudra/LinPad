@@ -39,7 +39,7 @@ jobs:
 
       # publish.sh puts these on PATH, so the JIT build expects them.
       - name: Install build tools
-        run: brew install llvm lld
+        run: brew install llvm lld meson ninja libarchive
 
       - name: Build (Release, native JIT, virtgpu)
         env:
@@ -50,6 +50,7 @@ jobs:
           echo "Building $VERSION ($BUILD_NUMBER)"
           xcodebuild -project iSH.xcodeproj -target iSH-ARM64 \
             -configuration Release -sdk iphoneos \
+            -skipMacroValidation \
             SYMROOT="$PWD/build-ios-publish" \
             IPHONEOS_DEPLOYMENT_TARGET=17.0 \
             ISH_JIT_BUILD=enabled ISH_VIRTGPU=enabled \
