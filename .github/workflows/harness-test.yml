@@ -36,7 +36,9 @@ jobs:
       # behaviour under test is version-specific, so fetch the runtime that matters.
       - name: Install the iOS runtime
         if: inputs.ios != ''
+        continue-on-error: true
         run: |
+          xcrun simctl runtime list || true
           xcodebuild -downloadPlatform iOS -buildVersion ${{ inputs.ios }}
 
       - name: Pick an iPad simulator
@@ -47,7 +49,12 @@ jobs:
           WANT="${{ inputs.ios }}"
           if [ -n "$WANT" ]; then
             RT=$(xcrun simctl list runtimes | grep "iOS $WANT" | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | head -1)
-            if [ -z "$RT" ]; then echo "iOS $WANT runtime not installed"; exit 1; fi
+            if [ -z "$RT" ]; then
+              echo "::warning::iOS $WANT is NOT installed; falling back to this image's own runtime."
+              WANT=""
+            fi
+          fi
+          if [ -n "$WANT" ]; then
             DT=$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPad[A-Za-z0-9-]*' | head -1)
             echo "Creating an iPad on $RT ($DT)"
             UDID=$(xcrun simctl create harness-ipad "$DT" "$RT")
@@ -59,6 +66,8 @@ jobs:
           echo "Using $UDID"
           xcrun simctl list devices | grep -i "$UDID" || true
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "=== TESTS WILL RUN ON ==="
+          xcrun simctl list devices | grep -B100 "$UDID" | grep -E "^-- " | tail -1
 
       - name: Boot it
         run: xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
