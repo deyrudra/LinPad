@@ -85,3 +85,47 @@ final class LinuxPointerUITests: XCTestCase {
         print(app.debugDescription)
     }
 }
+
+/// The popup layer's gate (`bridge.hasPopups`) is written only from the layer's own
+/// subview add/remove. Nothing recomputes it if the layer is rebuilt while it is true, or
+/// if a client dies holding a popup open — the gate then stays open over an empty layer and
+/// `LinuxPopupLayerHost` keeps taking every touch aimed at the desktop.
+///
+/// On a device that looks exactly like the reported bug: LinPad's own chrome outside the
+/// desktop area still works, everything inside it is dead.
+@MainActor
+final class StuckPopupGateUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    private func launch(window spec: String = "stuckgate") -> XCUIElement {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-desktop.resetSession", "YES", "-desktop.autostart", "", "-desktop.style", "ish",
+                               "-desktop.tiling", "", "-desktop.onboarded", "YES", "-wallhaven.mock", "YES",
+                               "-desktop.colorTheme", "", "-desktop.fakeLinuxWindow", spec,
+                               "-desktop.linux.simulateStuckPopupLayer", "YES"]
+        app.launch()
+        let window = app.descendants(matching: .any)["window:linux:\(spec)"].firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), "the fake Linux window never mapped")
+        return window
+    }
+
+    private func probeCount() -> Int {
+        let raw = app.descendants(matching: .any)["harness.linuxPointer"].firstMatch.value as? String ?? "0|none"
+        return Int(raw.split(separator: "|").first.map(String.init) ?? "0") ?? 0
+    }
+
+    /// With no popup actually open, a stuck gate must not cost the user their input.
+    func testTapStillReachesTheBridgeWithAStuckPopupGate() throws {
+        let window = launch()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        let before = probeCount()
+
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+
+        XCTAssertGreaterThan(probeCount(), before,
+                             "the popup layer swallowed the touch while holding no popups")
+    }
+}

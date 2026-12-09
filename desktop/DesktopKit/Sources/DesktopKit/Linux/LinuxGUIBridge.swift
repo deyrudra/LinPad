@@ -686,6 +686,12 @@ final class LinuxGUIBridge {
         surface.view?.showFrame()
         state = .running
         delegate?.linuxBridge(self, didMap: surface)
+        // Reproduces the stuck popup gate: hasPopups true with no popup in the layer, which
+        // is what is left behind when the layer is rebuilt, or when a client dies holding
+        // one open. Nothing clears it, so the layer keeps taking touches for ever.
+        if UserDefaults.standard.bool(forKey: "desktop.linux.simulateStuckPopupLayer") {
+            hasPopups = true
+        }
         return true
     }
     #endif
