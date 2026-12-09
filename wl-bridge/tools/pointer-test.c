@@ -23,7 +23,13 @@ static struct xdg_wm_base *wm_base;
 static struct wl_seat *seat;
 static struct wl_surface *surface;
 static struct wl_buffer *buffer;
+static struct wl_subcompositor *subcompositor;
+static struct wl_surface *child;
 static bool configured;
+/* "plain" (one surface) or "subsurface": content in a subsurface with an empty input
+ * region on the parent, the shape GTK and Firefox actually use. compositor.c calls that
+ * case out by name, and surface_at has to recurse into the child to find the hit. */
+static const char *mode = "plain";
 
 #define W 400
 #define H 300
@@ -107,13 +113,16 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
         shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
     else if (!strcmp(iface, xdg_wm_base_interface.name))
         wm_base = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
+    else if (!strcmp(iface, wl_subcompositor_interface.name))
+        subcompositor = wl_registry_bind(r, name, &wl_subcompositor_interface, 1);
     else if (!strcmp(iface, wl_seat_interface.name))
         seat = wl_registry_bind(r, name, &wl_seat_interface, ver < 5 ? ver : 5);
 }
 static void global_remove(void *d, struct wl_registry *r, uint32_t name) {}
 static const struct wl_registry_listener registry_listener = {global, global_remove};
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 1) mode = argv[1];
     struct wl_display *display = wl_display_connect(NULL);
     if (!display) { say("error no display"); return 1; }
     struct wl_registry *registry = wl_display_get_registry(display);
@@ -138,6 +147,22 @@ int main(void) {
     xdg_toplevel_add_listener(top, &toplevel_listener, NULL);
     xdg_toplevel_set_title(top, "pointer-test");
     xdg_toplevel_set_app_id(top, "pointer-test");
+    if (!strcmp(mode, "subsurface")) {
+        if (!subcompositor) { say("error no subcompositor"); return 1; }
+        /* Parent takes no input at all; every click has to be resolved on the child. */
+        struct wl_region *empty = wl_compositor_create_region(compositor);
+        wl_surface_set_input_region(surface, empty);
+        wl_region_destroy(empty);
+        child = wl_compositor_create_surface(compositor);
+        struct wl_subsurface *sub =
+            wl_subcompositor_get_subsurface(subcompositor, child, surface);
+        wl_subsurface_set_desync(sub);
+        wl_subsurface_set_position(sub, 0, 0);
+        wl_surface_attach(child, buffer, 0, 0);
+        wl_surface_damage(child, 0, 0, W, H);
+        wl_surface_commit(child);
+        say("subsurface");
+    }
     wl_surface_commit(surface);
 
     while (wl_display_dispatch(display) != -1) {}

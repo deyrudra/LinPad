@@ -53,7 +53,9 @@ def run_test(run, server, log, env):
     notify = os.open(notify_path, os.O_RDWR | os.O_NONBLOCK)
 
     client_env = dict(env, WAYLAND_DISPLAY="wayland-test")
-    client = subprocess.Popen([CLIENT], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    mode = sys.argv[1] if len(sys.argv) > 1 else "plain"
+    print(f"client mode = {mode}", file=sys.stderr)
+    client = subprocess.Popen([CLIENT, mode], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               env=client_env, text=True, bufsize=1)
 
     view_id = None
@@ -119,7 +121,8 @@ def run_test(run, server, log, env):
     if f"button {BTN_LEFT} released" not in out:
         print(f"FAIL: no button {BTN_LEFT} released reached the client", file=sys.stderr); ok = False
 
-    print("PASS: a host tap reached the client as enter + press + release" if ok else "FAILED")
+    print(("PASS: a host tap reached the client as enter + press + release"
+           if ok else "FAILED"))
     return 0 if ok else 1
 
 

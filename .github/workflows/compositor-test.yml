@@ -42,6 +42,13 @@ jobs:
             $(pkg-config --cflags --libs wayland-client)
           ls -la pointer-test
 
-      - name: Does a tap reach the client?
+      - name: Does a tap reach a plain surface?
         working-directory: wl-bridge
-        run: python3 tools/pointer-test.py
+        run: python3 tools/pointer-test.py plain
+
+      # The shape real toolkits use: content in a subsurface, parent with an empty input
+      # region. surface_at has to recurse into the child, and this is the only remaining
+      # place a tap can be dropped once the view id is known to resolve.
+      - name: Does a tap reach a subsurface behind an empty input region?
+        working-directory: wl-bridge
+        run: python3 tools/pointer-test.py subsurface
