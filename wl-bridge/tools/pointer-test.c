@@ -127,12 +127,12 @@ int main(void) {
     if (fd < 0 || ftruncate(fd, size) < 0) { say("error no buffer"); return 1; }
     uint32_t *px = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     for (int i = 0; i < W * H; i++) px[i] = 0xff303030;
-    struct wl_shm_pool *pool = wl_shm_pool_create(shm, fd, size);
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
     buffer = wl_shm_pool_create_buffer(pool, 0, W, H, stride, WL_SHM_FORMAT_ARGB8888);
 
     xdg_wm_base_add_listener(wm_base, &wm_base_listener, NULL);
     surface = wl_compositor_create_surface(compositor);
-    struct xdg_surface *xs = xdg_surface_get_xdg_surface(wm_base, surface);
+    struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm_base, surface);
     xdg_surface_add_listener(xs, &xdg_surface_listener, NULL);
     struct xdg_toplevel *top = xdg_surface_get_toplevel(xs);
     xdg_toplevel_add_listener(top, &toplevel_listener, NULL);
