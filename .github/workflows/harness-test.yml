@@ -48,9 +48,12 @@ jobs:
         working-directory: desktop/UXHarness
         run: |
           set -o pipefail
-          xcodebuild test             -skipMacroValidation             -project DesktopUX.xcodeproj             -scheme DesktopHarness             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}"             -only-testing:${{ inputs.only }}             -resultBundlePath "$RUNNER_TEMP/harness.xcresult"             IPHONEOS_DEPLOYMENT_TARGET=16.0             CODE_SIGNING_ALLOWED=NO             2>&1 | tee "$RUNNER_TEMP/harness-test.log" | grep -E "Test Case|Test Suite|XCTAssert|WINDOW FRAME|ELEMENT TREE|error:|\*\* TEST" || true
-          # tee swallowed xcodebuild's status; take it from the pipe.
-          exit ${PIPESTATUS[0]}
+          # pipefail keeps xcodebuild's status; the Summary step does the reading.
+          xcodebuild test -skipMacroValidation -project DesktopUX.xcodeproj -scheme DesktopHarness \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:${{ inputs.only }} \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/harness-test.log" | tail -5
 
       # The GitHub log viewer virtualises long logs, so keep the whole thing downloadable.
       - name: Summary
