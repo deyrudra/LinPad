@@ -21,10 +21,13 @@ TAP_X, TAP_Y = 120.0, 90.0
 def main():
     run = tempfile.mkdtemp(prefix="ishwl-test-")
     log = open(os.path.join(run, "ishwl.log"), "w+")
+    # ishwl puts its socket in XDG_RUNTIME_DIR, not --runtime-dir, so both sides must
+    # agree on it or the client connects to a different compositor (or none).
+    env = dict(os.environ, XDG_RUNTIME_DIR=run)
     server = subprocess.Popen([ISHWL, "-r", run, "-s", "wayland-test", "-vv", "-w", "/dev/null"],
-                              stdout=log, stderr=subprocess.STDOUT)
+                              stdout=log, stderr=subprocess.STDOUT, env=env)
     try:
-        return run_test(run, server, log)
+        return run_test(run, server, log, env)
     finally:
         server.terminate()
         log.seek(0)
@@ -32,7 +35,7 @@ def main():
         shutil.rmtree(run, ignore_errors=True)
 
 
-def run_test(run, server, log):
+def run_test(run, server, log, env):
     events_path, notify_path = os.path.join(run, "events"), os.path.join(run, "notify")
     for _ in range(100):
         if os.path.exists(events_path) and os.path.exists(notify_path):
@@ -49,9 +52,9 @@ def run_test(run, server, log):
     events = os.open(events_path, os.O_RDWR)
     notify = os.open(notify_path, os.O_RDWR | os.O_NONBLOCK)
 
-    env = dict(os.environ, WAYLAND_DISPLAY="wayland-test", XDG_RUNTIME_DIR=run)
+    client_env = dict(env, WAYLAND_DISPLAY="wayland-test")
     client = subprocess.Popen([CLIENT], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              env=env, text=True, bufsize=1)
+                              env=client_env, text=True, bufsize=1)
 
     view_id = None
     pending = b""
