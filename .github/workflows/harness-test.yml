@@ -44,14 +44,18 @@ jobs:
       - name: Pick an iPad simulator
         id: sim
         run: |
+          echo "--- silicon ---"
+          echo "arch: $(uname -m)  cpu: $(sysctl -n machdep.cpu.brand_string)"
           echo "--- runtimes on this image ---"
           xcrun simctl list runtimes
           WANT="${{ inputs.ios }}"
           if [ -n "$WANT" ]; then
             RT=$(xcrun simctl list runtimes | grep "iOS $WANT" | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | head -1)
             if [ -z "$RT" ]; then
-              echo "::warning::iOS $WANT is NOT installed; falling back to this image's own runtime."
-              WANT=""
+              # Never fall back silently: a pass on another runtime would look like a pass
+              # on the one that was asked for, which is the whole point of asking.
+              echo "::error::iOS $WANT is NOT installed. Refusing to test on a different runtime."
+              exit 1
             fi
           fi
           if [ -n "$WANT" ]; then

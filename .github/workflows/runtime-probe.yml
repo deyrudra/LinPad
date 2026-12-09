@@ -1,0 +1,56 @@
+# What iOS simulator runtimes can this image actually get, and on what silicon?
+# The device under test is an iPad Air 5 (M1) on iPadOS 17.6.1, and the behaviour being
+# chased is version-specific, so "close enough" is not good enough: find out exactly
+# which 17.6.x runtimes exist before claiming a result on one.
+name: iOS runtime probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner image"
+        default: "macos-15"
+      versions:
+        description: "Space-separated runtime versions to try"
+        default: "17.6.1 17.6 17.5.1"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Which runtimes are reachable
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+
+    steps:
+      - name: Silicon and Xcode
+        run: |
+          echo "arch:   $(uname -m)"
+          echo "cpu:    $(sysctl -n machdep.cpu.brand_string)"
+          echo "macos:  $(sw_vers -productVersion)"
+          xcodebuild -version
+          echo "--- Xcodes present ---"
+          ls /Applications | grep -i xcode || true
+
+      - name: Runtimes already installed
+        run: |
+          xcrun simctl list runtimes
+          echo "--- iPad device types ---"
+          xcrun simctl list devicetypes | grep -i ipad || true
+
+      # An unavailable version errors quickly; an available one starts a multi-GB download,
+      # so cap each attempt and report rather than let one eat the whole job.
+      - name: Try each requested version
+        run: |
+          for V in ${{ inputs.versions }}; do
+            echo "=============== iOS $V ==============="
+            if timeout 1500 xcodebuild -downloadPlatform iOS -buildVersion "$V" 2>&1 | tail -20; then
+              echo "RESULT $V: download command succeeded"
+            else
+              echo "RESULT $V: FAILED or timed out (exit $?)"
+            fi
+          done
+
+      - name: Runtimes now installed
+        run: xcrun simctl list runtimes
