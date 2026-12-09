@@ -1,0 +1,47 @@
+# Drives the real ishwl compositor on Linux and checks that a host "button" line comes out
+# as wl_pointer events on a client. No iPad, no macOS, no GPU.
+#
+# The UX harness proves the iOS half (a touch reaches the bridge). This proves the other
+# half, which is where the dead-input bug must be if the harness is clean.
+name: Compositor pointer test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pointer:
+    name: ishwl pointer delivery
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config \
+            libwayland-dev wayland-protocols libxkbcommon-dev zlib1g-dev
+
+      - name: Build ishwl
+        working-directory: wl-bridge
+        run: |
+          make ishwl
+          ls -la ishwl
+
+      - name: Build the pointer client
+        working-directory: wl-bridge
+        run: |
+          XDG=$(pkg-config --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml
+          wayland-scanner client-header "$XDG" xdg-shell-client.h
+          wayland-scanner private-code  "$XDG" xdg-shell.c
+          cc -o pointer-test tools/pointer-test.c xdg-shell.c -I. \
+            $(pkg-config --cflags --libs wayland-client)
+          ls -la pointer-test
+
+      - name: Does a tap reach the client?
+        working-directory: wl-bridge
+        run: python3 tools/pointer-test.py
