@@ -472,6 +472,12 @@ final class LinuxGUIBridge {
     }
 
     private func send(_ line: String) {
+        #if DEBUG || DESKTOP_AUTOMATION
+        // Before the fd check: the harness has no guest, so every send would be invisible.
+        if line.hasPrefix("motion ") || line.hasPrefix("button ") || line.hasPrefix("axis") {
+            LinuxPointerProbeLog.record(line)
+        }
+        #endif
         guard eventsFD >= 0 else { return }
         let bytes = Array((line + "\n").utf8)
         // Messages are below PIPE_BUF, so each write is atomic.

@@ -15,6 +15,7 @@ struct HarnessApp: App {
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
                 .overlay(alignment: .topLeading) { KeyboardFrameProbe() }
+                .overlay(alignment: .topTrailing) { LinuxPointerProbe() }
         }
     }
 }

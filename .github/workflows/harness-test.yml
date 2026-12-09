@@ -1,0 +1,53 @@
+# Runs the DesktopKit UX harness (no emulator, no GPU stack) on an iOS simulator, to
+# reproduce and then prove the fix for dead pointer input into Linux window content.
+name: Harness UI tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "-only-testing target, e.g. DesktopUITests/LinuxPointerUITests"
+        default: "DesktopUITests/LinuxPointerUITests"
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    name: Harness UI tests
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: brew install xcodegen
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          xcrun simctl list devicetypes | grep -i ipad || true
+          echo "--- available iPad runtimes ---"
+          xcrun simctl list devices available | sed -n '/iOS/,$p' | grep -i ipad || true
+          NAME=$(xcrun simctl list devices available | grep -oE 'iPad [^(]*' | head -1 | sed 's/ *$//')
+          echo "Using: $NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Generate the harness project
+        working-directory: desktop/UXHarness
+        run: xcodegen generate
+
+      - name: Test
+        working-directory: desktop/UXHarness
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -skipMacroValidation \
+            -project DesktopUX.xcodeproj \
+            -scheme DesktopHarness \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -only-testing:${{ inputs.only }} \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tail -400
