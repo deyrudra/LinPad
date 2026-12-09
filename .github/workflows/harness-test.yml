@@ -24,15 +24,21 @@ jobs:
       - name: Tools
         run: brew install xcodegen
 
-      - name: Pick a simulator
+      # The harness is iPad-only (TARGETED_DEVICE_FAMILY 2), and the runner image carries
+      # only a couple of iPads, so pick by UDID from what is actually available.
+      - name: Pick an iPad simulator
         id: sim
         run: |
-          xcrun simctl list devicetypes | grep -i ipad || true
-          echo "--- available iPad runtimes ---"
-          xcrun simctl list devices available | sed -n '/iOS/,$p' | grep -i ipad || true
-          NAME=$(xcrun simctl list devices available | grep -oE 'iPad [^(]*' | head -1 | sed 's/ *$//')
-          echo "Using: $NAME"
-          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "--- available devices ---"
+          xcrun simctl list devices available
+          LINE=$(xcrun simctl list devices available | grep -E "^ +iPad" | head -1)
+          UDID=$(printf '%s' "$LINE" | grep -oiE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1)
+          if [ -z "$UDID" ]; then echo "no iPad simulator on this runner"; exit 1; fi
+          echo "Picked:$LINE"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Boot it
+        run: xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
 
       - name: Generate the harness project
         working-directory: desktop/UXHarness
@@ -46,7 +52,7 @@ jobs:
             -skipMacroValidation \
             -project DesktopUX.xcodeproj \
             -scheme DesktopHarness \
-            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -only-testing:${{ inputs.only }} \
             IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             CODE_SIGNING_ALLOWED=NO \
