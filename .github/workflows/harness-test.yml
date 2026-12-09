@@ -55,9 +55,19 @@ jobs:
             fi
           fi
           if [ -n "$WANT" ]; then
-            DT=$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPad[A-Za-z0-9-]*' | head -1)
-            echo "Creating an iPad on $RT ($DT)"
-            UDID=$(xcrun simctl create harness-ipad "$DT" "$RT")
+            # Newest-first picks an iPad that postdates the runtime ("Incompatible device"),
+            # so try the user's own model first, then every iPad type until one takes.
+            UDID=""
+            CANDIDATES="com.apple.CoreSimulator.SimDeviceType.iPad-Air-5th-generation
+          $(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPad[A-Za-z0-9-]*')"
+            for DT in $CANDIDATES; do
+              if UDID=$(xcrun simctl create harness-ipad "$DT" "$RT" 2>/dev/null); then
+                echo "Created $DT on $RT"
+                break
+              fi
+              UDID=""
+            done
+            if [ -z "$UDID" ]; then echo "no iPad type is compatible with $RT"; exit 1; fi
           else
             LINE=$(xcrun simctl list devices available | grep -E "^ +iPad" | head -1)
             UDID=$(printf '%s' "$LINE" | grep -oiE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1)
