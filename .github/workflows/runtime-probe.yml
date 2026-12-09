@@ -39,17 +39,19 @@ jobs:
           echo "--- iPad device types ---"
           xcrun simctl list devicetypes | grep -i ipad || true
 
-      # An unavailable version errors quickly; an available one starts a multi-GB download,
-      # so cap each attempt and report rather than let one eat the whole job.
+      # macOS has no `timeout`, and piping the attempt into `tail` would report tail's exit
+      # status instead of xcodebuild's -- so capture the status directly and let the job's
+      # own timeout-minutes bound a download that really starts.
       - name: Try each requested version
         run: |
           for V in ${{ inputs.versions }}; do
             echo "=============== iOS $V ==============="
-            if timeout 1500 xcodebuild -downloadPlatform iOS -buildVersion "$V" 2>&1 | tail -20; then
-              echo "RESULT $V: download command succeeded"
-            else
-              echo "RESULT $V: FAILED or timed out (exit $?)"
-            fi
+            set +e
+            xcodebuild -downloadPlatform iOS -buildVersion "$V" > "$RUNNER_TEMP/dl.log" 2>&1
+            st=$?
+            set -e
+            tail -25 "$RUNNER_TEMP/dl.log"
+            echo "RESULT $V: exit $st"
           done
 
       - name: Runtimes now installed
