@@ -84,6 +84,74 @@ final class LinuxPointerUITests: XCTestCase {
         print("=== ELEMENT TREE ===")
         print(app.debugDescription)
     }
+
+    // MARK: - Do the numbers in the line make sense?
+
+    /// The fake toplevel `showFakeToplevelIfRequested()` maps: surface id 1, content 900x560.
+    private static let fakeSurfaceID = 1
+    private static let fakeContent = CGSize(width: 900, height: 560)
+
+    /// `motion <id> <x> <y>` / `button <id> <x> <y> <btn> <pressed>`
+    private func parse(_ line: String) -> (verb: String, id: Int, x: Double, y: Double)? {
+        let f = line.split(separator: " ").map(String.init)
+        guard f.count >= 4, let id = Int(f[1]), let x = Double(f[2]), let y = Double(f[3])
+        else { return nil }
+        return (f[0], id, x, y)
+    }
+
+    /// Asserting that *a* line was sent is not enough, and this is the gap that kept the real
+    /// bug hidden. The compositor looks the view up by the id in the line (`view_by_id`) and
+    /// then finds the surface under the point (`surface_at`, which needs 0 <= x < width and
+    /// 0 <= y < height). Either one returning NULL drops the event with no error, while the
+    /// window still highlights and the keyboard still works — the exact reported symptom.
+    /// So check the id and the point, not just the line count.
+    func testPointerLinesCarryTheRightViewIDAndLandInsideTheSurface() throws {
+        let window = launch()
+        settle()
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        settle()
+
+        let last = probe().last
+        guard let p = parse(last) else {
+            return XCTFail("could not parse the pointer line: \(last)")
+        }
+        XCTAssertEqual(p.id, Self.fakeSurfaceID,
+                       "the line carries view id \(p.id), but the mapped surface is "
+                       + "\(Self.fakeSurfaceID) — the compositor would drop this in view_by_id. "
+                       + "line=\(last)")
+        XCTAssertTrue((0 ..< Self.fakeContent.width).contains(p.x)
+                      && (0 ..< Self.fakeContent.height).contains(p.y),
+                      "the point (\(p.x), \(p.y)) is outside the \(Self.fakeContent.width)x"
+                      + "\(Self.fakeContent.height) surface — surface_at would return NULL and "
+                      + "the tap would vanish. line=\(last)")
+    }
+
+    /// A scale or offset error in the transform still lands inside the surface near the middle,
+    /// so aim at two known points and check the reported distance matches the distance tapped.
+    /// Doubling (treating points as pixels) or halving shows up here as a 2x ratio.
+    func testTheCoordinateTransformIsOneToOne() throws {
+        let window = launch()
+        settle()
+        let frame = window.frame
+
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.6)).tap()
+        settle()
+        guard let left = parse(probe().last) else { return XCTFail("unparsable: \(probe().last)") }
+
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)).tap()
+        settle()
+        guard let right = parse(probe().last) else { return XCTFail("unparsable: \(probe().last)") }
+
+        let tapped = frame.width * 0.4          // 0.7 - 0.3, in screen points
+        let reported = right.x - left.x
+        XCTAssertGreaterThan(reported, 0,
+                             "tapping further right reported x=\(right.x) after x=\(left.x) — "
+                             + "the transform is inverted or stuck")
+        let ratio = reported / tapped
+        XCTAssertEqual(ratio, 1.0, accuracy: 0.25,
+                       "tapped \(tapped)pt apart but the bridge was told \(reported) — ratio "
+                       + "\(ratio). A ratio near 2 or 0.5 is a points-vs-pixels scale error.")
+    }
 }
 
 /// The popup layer's gate (`bridge.hasPopups`) is written only from the layer's own
@@ -128,4 +196,5 @@ final class StuckPopupGateUITests: XCTestCase {
         XCTAssertGreaterThan(probeCount(), before,
                              "the popup layer swallowed the touch while holding no popups")
     }
+
 }
