@@ -25,12 +25,24 @@ final class LinuxPopupLayer: UIView {
 
     override func didAddSubview(_ subview: UIView) {
         super.didAddSubview(subview)
-        bridge?.hasPopups = true
+        setHasPopups(true)
     }
 
     override func willRemoveSubview(_ subview: UIView) {
         super.willRemoveSubview(subview)
-        bridge?.hasPopups = subviews.count > 1
+        // Called before the removal, so this subview is still counted.
+        setHasPopups(subviews.count > 1)
+    }
+
+    /// Returning nil from `hitTest` is not enough on its own: iPadOS 16 keeps a hosted UIKit
+    /// view hit-testable across its whole frame regardless (PR #10), and the same symptom is
+    /// reported on iPadOS 17.6 — taps reaching nothing inside a window while the focus ring
+    /// and the keyboard still work. A view with `isUserInteractionEnabled` false is skipped
+    /// by hit testing on every version, so with no popup open the layer cannot swallow a
+    /// touch even where that quirk applies. `allowsHitTesting` still gates the SwiftUI side.
+    func setHasPopups(_ value: Bool) {
+        isUserInteractionEnabled = value
+        bridge?.hasPopups = value
     }
 }
 
@@ -57,6 +69,11 @@ private struct LinuxPopupLayerView: UIViewRepresentable {
         layer.backgroundColor = .clear
         layer.bridge = bridge
         bridge.popupLayer = layer
+        // A fresh layer holds no popups. SwiftUI can rebuild this representable while one is
+        // open (rotation, a scene rebuild, the desktop reconfiguring), and `hasPopups` used
+        // to survive that: the flag stayed true against an empty layer, nothing ever cleared
+        // it, and the gate stayed open for the rest of the session.
+        layer.setHasPopups(false)
         return layer
     }
 
