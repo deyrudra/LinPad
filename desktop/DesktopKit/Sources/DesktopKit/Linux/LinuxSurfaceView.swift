@@ -36,6 +36,21 @@ final class LinuxSurfaceView: UIView {
     private let contentLayer = CALayer()
 
     private var trackedTouch: UITouch?
+
+    /// Whether a touch is still in progress. `touchesBegan` ignores everything while one is,
+    /// so a touch that never finishes leaves the view permanently deaf: the window still
+    /// takes focus and the keyboard still works, because neither goes through this view.
+    /// UIKit does not promise a matching `touchesEnded` or `touchesCancelled` -- a view
+    /// detached mid-touch (a workspace switch, a tiling change, a rotation) can simply stop
+    /// hearing about it -- so a touch that has already finished counts as no touch.
+    private var hasLiveTouch: Bool {
+        guard let touch = trackedTouch else { return false }
+        if touch.phase == .ended || touch.phase == .cancelled {
+            releaseTrackedTouch()
+            return false
+        }
+        return true
+    }
     private var touchState = TouchState.consumed
     private var pressedButton = Button.left
     private var holdTask: Task<Void, Never>?
@@ -116,7 +131,7 @@ final class LinuxSurfaceView: UIView {
     /// release = right click, hold then drag = press-and-drag (text selection).
     /// Trackpad and mouse (indirect pointer): buttons, drags and hover as on a desktop.
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard trackedTouch == nil, let touch = touches.first, (event?.allTouches?.count ?? 1) == 1 else { return }
+        guard !hasLiveTouch, let touch = touches.first, (event?.allTouches?.count ?? 1) == 1 else { return }
         trackedTouch = touch
         focusKeyboard()
         let point = touch.location(in: self)
@@ -178,6 +193,33 @@ final class LinuxSurfaceView: UIView {
         finishTouch(touches)
     }
 
+    /// Leaving the window ends any touch in progress. Without this the press below is never
+    /// released, and the compositor holds an implicit grab: `pointer_target` keeps routing
+    /// every later event to the surface that was pressed, so no window gets pointer input
+    /// again for the rest of the session.
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { releaseTrackedTouch() }
+    }
+
+    /// Drops the tracked touch and leaves the guest in a clean state: a button that was
+    /// pressed is released, and a scroll that was running is stopped.
+    private func releaseTrackedTouch() {
+        guard trackedTouch != nil else { return }
+        let point = trackedTouch?.location(in: self) ?? .zero
+        trackedTouch = nil
+        holdTask?.cancel()
+        switch touchState {
+        case .dragging:
+            bridge?.pointerButton(surfaceID, point, button: pressedButton, pressed: false)
+        case .scrolling:
+            bridge?.pointerAxisStop(surfaceID)
+        case .pending, .held, .consumed:
+            break
+        }
+        touchState = .consumed
+    }
+
     private func startDrag(from start: CGPoint, to point: CGPoint) {
         touchState = .dragging
         bridge?.pointerButton(surfaceID, start, button: pressedButton, pressed: true)
@@ -191,7 +233,12 @@ final class LinuxSurfaceView: UIView {
     }
 
     private func finishTouch(_ touches: Set<UITouch>) {
-        guard let touch = trackedTouch, touches.contains(touch) else { return }
+        // A cancellation does not always name the touch being tracked, and a finished touch
+        // must end the gesture either way -- otherwise `trackedTouch` stays set and the guard
+        // in `touchesBegan` drops every touch from then on.
+        guard let touch = trackedTouch,
+              touches.contains(touch) || touch.phase == .ended || touch.phase == .cancelled
+        else { return }
         trackedTouch = nil
         holdTask?.cancel()
         let point = touch.location(in: self)
